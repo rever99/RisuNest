@@ -1,0 +1,91 @@
+name: iOS viewport IPA test
+run-name: iOS viewport IPA test
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch, tag, or full commit SHA to test (defaults to the selected workflow ref)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+  VITE_RISU_LEGAL_CONFIGURED: "TRUE"
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.resolve.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
+      - name: Record the source commit
+        id: resolve
+        shell: bash
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "Source commit: \`$commit\`" >> "$GITHUB_STEP_SUMMARY"
+
+  ipa:
+    needs: source
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: "${{ needs.source.outputs.commit }}", persist-credentials: false }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: "24", package-manager-cache: false }
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+        with: { targets: aarch64-apple-ios }
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile
+      - name: Build unsigned iPhoneOS ARM64 IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm exec -- tauri ios build --ci --target aarch64 --no-sign -- --locked
+          test "$(find src-tauri/gen/apple -type f -name '*.ipa' | wc -l | tr -d ' ')" -eq 1
+          ipa=$(find src-tauri/gen/apple -type f -name '*.ipa' -print -quit)
+          unzip -tq "$ipa"
+          mkdir -p "$RUNNER_TEMP/ios-output"
+          cp "$ipa" "$RUNNER_TEMP/ios-output/RisuNest-iOS-Viewport-Test.ipa"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: risunest-ios-viewport-ipa
+          path: ${{ runner.temp }}/ios-output/RisuNest-iOS-Viewport-Test.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+  native-tests:
+    needs: source
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: { ref: "${{ needs.source.outputs.commit }}", persist-credentials: false }
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version: "24", package-manager-cache: false }
+      - uses: dtolnay/rust-toolchain@4716b85f2fac3e324e64fa2810f6b5c3905760a5 # 1.97.1
+        with: { targets: aarch64-apple-ios-sim }
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm ios:test:portable-source
+      - run: bash scripts/ios-native-tests.sh
