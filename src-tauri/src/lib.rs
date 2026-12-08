@@ -535,7 +535,7 @@ fn builder_with_main_window(
                 #[cfg(target_os = "ios")]
                 {
                     ios_lifecycle::main_document_started(webview.app_handle());
-                    viewport_preferences.install_pinch_zoom(webview);
+                    viewport_preferences.apply_page_zoom(webview);
                 }
                 #[cfg(target_os = "macos")]
                 macos_lifecycle::document_started(webview.app_handle());
