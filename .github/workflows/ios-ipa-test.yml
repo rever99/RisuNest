@@ -1,5 +1,5 @@
-name: iOS viewport IPA test
-run-name: iOS viewport IPA test
+name: iOS IPA and native tests
+run-name: iOS IPA and native tests
 
 on:
   push:
@@ -62,11 +62,11 @@ jobs:
           ipa=$(find src-tauri/gen/apple -type f -name '*.ipa' -print -quit)
           unzip -tq "$ipa"
           mkdir -p "$RUNNER_TEMP/ios-output"
-          cp "$ipa" "$RUNNER_TEMP/ios-output/RisuNest-iOS-Viewport-Test.ipa"
+          cp "$ipa" "$RUNNER_TEMP/ios-output/RisuNest-iOS-Test.ipa"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: risunest-ios-viewport-ipa
-          path: ${{ runner.temp }}/ios-output/RisuNest-iOS-Viewport-Test.ipa
+          name: risunest-ios-test-ipa
+          path: ${{ runner.temp }}/ios-output/RisuNest-iOS-Test.ipa
           if-no-files-found: error
           retention-days: 7
 
